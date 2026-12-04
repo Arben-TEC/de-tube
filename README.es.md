@@ -7,6 +7,7 @@
 <p align="center">
   <strong>YouTube, sin anuncios. Tu cuenta, tu historial, tu reproductor.</strong><br />
   <a href="README.md">English</a> ·
+  <a href="PRESENTACION.md">Presentación</a> ·
   <a href="docs/README.md">Documentación</a> ·
   <a href="SECURITY.es.md">Seguridad</a> ·
   <a href="CONTRIBUTING.es.md">Contribuir</a>
@@ -117,7 +118,7 @@ tools/               scripts locales de CDP y QA (solo desarrollo)
 - [ ] Icono en la bandeja del sistema y mini-reproductor
 - [ ] Compilaciones firmadas y actualizaciones automáticas
 - [ ] Pruebas automatizadas del script antianuncios
-- [ ] Objetivo Android experimental
+- [ ] APK de Android distribuido fuera de Play Store
 
 ## Contribuir
 

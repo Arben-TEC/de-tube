@@ -7,6 +7,11 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+
+- Presentación bilingüe del proyecto (`PRESENTACION.md` / `PRESENTATION.md`) con capturas reales de la portada, la historia del proyecto, el enfoque «IA para bien» y el modelo de apps gratis a cambio de un café.
+- APK de Android fuera de Play Store añadido a la hoja de ruta.
+
 ## [0.1.0] - 2026-12-03
 
 ### Añadido

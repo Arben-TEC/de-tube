@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Bilingual project showcase (`PRESENTATION.md` / `PRESENTACION.md`) with real cover captures, the story behind the project, the "AI for good" approach and the free-apps-for-a-coffee model.
+- Android APK outside the Play Store added to the roadmap.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

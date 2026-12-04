@@ -6,6 +6,7 @@
 
 | Guide | Description |
 | --- | --- |
+| [Showcase](../PRESENTATION.md) | The story behind De-Tube, how it is built, AI for good and the coffee model |
 | [Installation](en/installation.md) | Requirements, installer, build from source and uninstall |
 | [Getting started](en/getting-started.md) | First run, Google sign-in, playback and privacy |
 | [Examples](en/examples.md) | Common workflows and expected results |
@@ -17,6 +18,7 @@
 
 | Guía | Descripción |
 | --- | --- |
+| [Presentación](../PRESENTACION.md) | La historia de De-Tube, cómo está construido, IA para bien y el modelo del café |
 | [Instalación](es/instalacion.md) | Requisitos, instalador, compilación y desinstalación |
 | [Primeros pasos](es/primeros-pasos.md) | Primer arranque, inicio de sesión con Google, reproducción y privacidad |
 | [Ejemplos](es/ejemplos.md) | Flujos habituales y resultado esperado |

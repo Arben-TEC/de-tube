@@ -7,6 +7,7 @@
 <p align="center">
   <strong>YouTube, without the ads. Your account, your history, your player.</strong><br />
   <a href="README.es.md">Español</a> ·
+  <a href="PRESENTATION.md">Showcase</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -117,7 +118,7 @@ tools/               local CDP and QA scripts (development only)
 - [ ] Tray icon and mini-player
 - [ ] Signed Windows builds and automatic updates
 - [ ] Automated tests for the ad-block script
-- [ ] Experimental Android target
+- [ ] Android APK distributed outside the Play Store
 
 ## Contributing
 
