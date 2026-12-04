@@ -1,0 +1,52 @@
+name: Feature request / Sugerencia
+description: Suggest an idea for De-Tube / Propón una idea para De-Tube
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the problem before the solution. / Describe primero el problema y después la solución.
+
+        De-Tube is a personal project with a limited scope: keep the real YouTube UI, block ads client-side and stay lightweight. Features that require a backend, accounts or telemetry are out of scope.
+        De-Tube es un proyecto personal con alcance limitado: mantener la interfaz real de YouTube, bloquear anuncios en el cliente y seguir siendo ligero. Las funciones que requieran backend, cuentas o telemetría quedan fuera de alcance.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Problema
+      description: What are you trying to do and what gets in the way? / ¿Qué intentas hacer y qué te lo impide?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / Solución propuesta
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / Alternativas consideradas
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context / Contexto adicional
+      description: Mockups, links or examples without personal data. / Bocetos, enlaces o ejemplos sin datos personales.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist / Lista de comprobación
+      options:
+        - label: I searched existing issues and the roadmap. / He buscado en las issues existentes y en la hoja de ruta.
+          required: true
+        - label: This request does not require collecting personal data. / Esta petición no requiere recopilar datos personales.
+          required: true

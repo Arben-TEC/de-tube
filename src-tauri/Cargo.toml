@@ -1,0 +1,30 @@
+[package]
+name = "detube"
+version = "0.1.0"
+description = "De-Tube: YouTube sin anuncios con tu cuenta. | Ad-free YouTube with your own account."
+authors = ["Arben-TEC"]
+license = "MIT"
+repository = "https://github.com/Arben-TEC/de-tube"
+readme = "../README.md"
+keywords = ["youtube", "adblock", "tauri", "windows", "desktop"]
+categories = ["multimedia::video", "gui"]
+edition = "2021"
+
+[lib]
+name = "detube_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability / Vulnerabilidad de seguridad
+    url: https://github.com/Arben-TEC/de-tube/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue. / Informa de vulnerabilidades en privado. No abras una issue pública.
+  - name: Documentation / Documentación
+    url: https://github.com/Arben-TEC/de-tube/tree/main/docs
+    about: Installation, usage, examples and troubleshooting in English and Spanish. / Instalación, uso, ejemplos y solución de problemas en inglés y español.

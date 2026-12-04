@@ -1,0 +1,31 @@
+{
+  "name": "detube",
+  "version": "0.1.0",
+  "private": true,
+  "description": "De-Tube: YouTube sin anuncios con tu cuenta. | Ad-free YouTube with your own account.",
+  "author": "Arben-TEC",
+  "license": "MIT",
+  "homepage": "https://github.com/Arben-TEC/de-tube",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arben-TEC/de-tube.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Arben-TEC/de-tube/issues"
+  },
+  "keywords": [
+    "youtube",
+    "adblock",
+    "tauri",
+    "windows",
+    "desktop"
+  ],
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

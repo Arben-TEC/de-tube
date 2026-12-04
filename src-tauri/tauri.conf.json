@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "De-Tube",
+  "version": "0.1.0",
+  "identifier": "com.debloat.detube",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "De-Tube",
+        "width": 1080,
+        "height": 720,
+        "minWidth": 820,
+        "minHeight": 560,
+        "center": true,
+        "resizable": true,
+        "maximizable": true,
+        "decorations": true,
+        "backgroundColor": "#08080c"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Arben-TEC",
+    "copyright": "© 2026 Arben-TEC. Proyecto personal no afiliado a Google ni YouTube.",
+    "category": "Entertainment",
+    "shortDescription": "De-Tube: YouTube sin anuncios con tu cuenta. | Ad-free YouTube with your own account.",
+    "longDescription": "De-Tube abre la interfaz real de YouTube en un WebView y bloquea los anuncios automáticamente, con reproducción en segundo plano y tu propia cuenta de Google. | De-Tube opens the real YouTube UI in a WebView, blocks ads automatically and keeps playing in the background with your own Google account.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"]
+      }
+    }
+  }
+}

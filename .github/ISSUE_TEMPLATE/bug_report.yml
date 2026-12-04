@@ -1,0 +1,100 @@
+name: Bug report / Error
+description: Report a problem with De-Tube / Informa de un problema con De-Tube
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve De-Tube. / Gracias por ayudar a mejorar De-Tube.
+
+        **Do not include** cookies, tokens, account emails, screenshots of your desktop or other personal data.
+        **No incluyas** cookies, tokens, correos de cuentas, capturas de tu escritorio ni otros datos personales.
+
+        For security vulnerabilities, use the private advisory link, not this form.
+        Para vulnerabilidades de seguridad, usa el enlace privado de asesoría, no este formulario.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / ¿Qué ocurrió?
+      description: A clear description of the problem. / Una descripción clara del problema.
+      placeholder: When I open a video with a mid-roll ad, ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pasos para reproducir
+      placeholder: |
+        1. Open De-Tube
+        2. Open YouTube
+        3. ...
+    validations:
+      required: true
+
+  - type: input
+    id: expected
+    attributes:
+      label: Expected behavior / Resultado esperado
+    validations:
+      required: true
+
+  - type: input
+    id: actual
+    attributes:
+      label: Actual behavior / Resultado real
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: De-Tube version / Versión de De-Tube
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version / Versión de Windows
+      options:
+        - Windows 11
+        - Windows 10 22H2
+        - Windows 10 (other / otra)
+        - Other / Otra
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation / Instalación
+      options:
+        - Installer / Instalador
+        - Built from source / Compilado desde el código
+        - Portable executable / Ejecutable portable
+        - Other / Otra
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Logs or additional context / Registros o contexto adicional
+      description: Remove emails, tokens, cookies and personal paths first. / Elimina antes correos, tokens, cookies y rutas personales.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist / Lista de comprobación
+      options:
+        - label: I searched existing issues. / He buscado en las issues existentes.
+          required: true
+        - label: I removed secrets, cookies and personal data. / He eliminado secretos, cookies y datos personales.
+          required: true

@@ -1,0 +1,66 @@
+# Dependencias y artefactos de compilación
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+dist/
+build/
+*.exe
+*.msi
+*.msix
+*.dmg
+*.pkg
+*.AppImage
+*.deb
+*.rpm
+*.apk
+*.aab
+
+# Secretos y credenciales
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+*.jks
+*.keystore
+*.token
+secrets/
+id_rsa*
+id_ed25519*
+
+# Capturas y material privado (no publicar)
+private/
+assets/shot1.png
+assets/private/
+screenshots/private/
+tools/out/
+
+# Logs y datos locales
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.ldb
+Cookies
+Login Data
+Session Storage/
+Local Storage/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Entornos virtuales
+venv/
+.venv/
+__pycache__/

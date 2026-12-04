@@ -1,0 +1,8 @@
+[advisories]
+# chrono aparece en Cargo.lock como dependencia opcional de serde_with, pero no
+# se activa en el build de Windows (cargo tree -i chrono no lo encuentra).
+# RUSTSEC-2026-0543 solo indica que el crate no tiene mantenedor activo; no hay
+# CVE, impacto conocido ni versión corregida. Se acepta como riesgo informativo.
+ignore = [
+    "RUSTSEC-2026-0543",
+]
