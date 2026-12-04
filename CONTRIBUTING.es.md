@@ -22,6 +22,14 @@ npm run dev
 
 ## Ramas y commits
 
+Activa la protección local una vez por clon:
+
+```powershell
+npm run hooks:install
+```
+
+El hook pre-commit bloquea archivos `.env` preparados, claves privadas y patrones de secretos de alta confianza. La integración continua aplica la misma idea en [`.github/workflows/security.yml`](.github/workflows/security.yml) con gitleaks, `npm audit` y `cargo audit`.
+
 - Crea ramas desde `main`: `feat/icono-bandeja`, `fix/reanudar-tras-anuncio`, `docs/guia-instalacion`.
 - Usa [Conventional Commits](https://www.conventionalcommits.org/):
 

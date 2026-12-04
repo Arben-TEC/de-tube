@@ -22,6 +22,14 @@ npm run dev
 
 ## Branches and commits
 
+Enable the local guard once per clone:
+
+```powershell
+npm run hooks:install
+```
+
+The pre-commit hook blocks staged `.env` files, private keys and high-confidence secret patterns. Continuous integration runs the same idea in [`.github/workflows/security.yml`](.github/workflows/security.yml) with gitleaks, `npm audit` and `cargo audit`.
+
 - Branch from `main`: `feat/tray-icon`, `fix/ad-resume`, `docs/install-guide`.
 - Use [Conventional Commits](https://www.conventionalcommits.org/):
 

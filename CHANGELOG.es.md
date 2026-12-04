@@ -11,6 +11,7 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 - Presentación bilingüe del proyecto (`PRESENTACION.md` / `PRESENTATION.md`) con capturas reales de la portada, la historia del proyecto, el enfoque «IA para bien» y el modelo de apps gratis a cambio de un café.
 - APK de Android fuera de Play Store añadido a la hoja de ruta.
+- Hook pre-commit que bloquea archivos prohibidos y patrones de secretos de alta confianza, además de un flujo de seguridad en GitHub Actions con gitleaks, `npm audit` y `cargo audit`.
 
 ## [0.1.0] - 2026-12-03
 

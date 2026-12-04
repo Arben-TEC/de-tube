@@ -1,0 +1,65 @@
+#!/bin/sh
+# De-Tube pre-commit hook.
+# Blocks forbidden files and high-confidence secret patterns before they are committed.
+# Enable once per clone with: git config core.hooksPath .githooks
+
+set -eu
+
+fail=0
+
+say() {
+  printf 'pre-commit: %s\n' "$1" >&2
+}
+
+# 1. Forbidden file names. .env.example is the only allowed environment file.
+forbidden=$(
+  git diff --cached --name-only --diff-filter=ACMR | while IFS= read -r file; do
+    case "$file" in
+      .env.example) ;;
+      .env | .env.* | *.pem | *.key | *.pfx | *.p12 | *.jks | *.keystore | *.token)
+        printf '%s\n' "$file"
+        ;;
+      id_rsa* | id_ed25519* | id_ecdsa* | id_dsa*)
+        printf '%s\n' "$file"
+        ;;
+    esac
+  done
+)
+
+if [ -n "$forbidden" ]; then
+  say "forbidden file staged (secrets or private keys):"
+  printf '%s\n' "$forbidden" | sed 's/^/  - /' >&2
+  fail=1
+fi
+
+# 2. High-confidence secret patterns in added lines.
+added=$(
+  git diff --cached -U0 --no-color --diff-filter=ACMR |
+    grep '^+' |
+    grep -v '^+++' || true
+)
+
+check_pattern() {
+  label=$1
+  pattern=$2
+  if printf '%s\n' "$added" | grep -Eq -e "$pattern"; then
+    say "possible $label found in staged changes"
+    fail=1
+  fi
+}
+
+check_pattern "private key" '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
+check_pattern "GitHub token" 'gh[pousr]_[A-Za-z0-9]{30,}'
+check_pattern "GitHub fine-grained token" 'github_pat_[A-Za-z0-9_]{20,}'
+check_pattern "AWS access key" 'AKIA[0-9A-Z]{16}'
+check_pattern "Google API key" 'AIza[0-9A-Za-z_-]{35}'
+check_pattern "Slack token" 'xox[abprs]-[A-Za-z0-9-]{10,}'
+check_pattern "Stripe live key" 'sk_live_[0-9A-Za-z]{20,}'
+check_pattern "Slack webhook" 'https://hooks\.slack\.com/services/'
+
+if [ "$fail" -ne 0 ]; then
+  say "commit blocked. Remove the secret and stage it again, or bypass with --no-verify only if you are certain."
+  exit 1
+fi
+
+exit 0
