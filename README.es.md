@@ -53,13 +53,13 @@
 
 ### Instalador de Windows (recomendado)
 
-1. Descarga `De-Tube_0.1.0_x64-setup.exe` desde la **release v0.1.0**.
+1. Descarga `De-Tube_0.1.0_x64-setup.exe` desde **Releases** (la última release agrupa las dos descargas).
 2. Ejecútalo. Se instala por usuario y no requiere permisos de administrador.
 3. El binario aún no está firmado, así que SmartScreen puede mostrar *Windows protegió tu PC*. Elige **Más información → Ejecutar de todas formas** solo si lo descargaste de este repositorio.
 
 ### APK de Android
 
-1. Descarga `detube-0.1.1-arm64-release.apk` desde la **release v0.1.1**.
+1. Descarga `detube-0.1.1-arm64-release.apk` desde **Releases** (la última release agrupa las dos descargas).
 2. Ábrelo en el móvil y permite instalar desde esta fuente cuando Android lo pida.
 3. El APK es para móviles arm64 y abre YouTube directamente. Va firmado con la clave de depuración, así que Play Protect puede avisar: instálalo solo si lo descargaste de este repositorio.
 
