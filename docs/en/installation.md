@@ -1,6 +1,6 @@
 # Installation
 
-De-Tube 0.1.0 targets **Windows 10/11 x64**. There is no installer for other platforms yet.
+De-Tube targets **Windows 10/11 x64** for the desktop app. There is also an **Android APK** (arm64): see [Android APK](android.md) for its build, signing and install steps.
 
 ## Requirements
 

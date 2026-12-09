@@ -16,13 +16,14 @@
 <p align="center">
   <img alt="Licencia: MIT" src="https://img.shields.io/badge/licencia-MIT-yellow.svg" />
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows-0078D6.svg" />
+  <img alt="Plataforma: Android" src="https://img.shields.io/badge/plataforma-Android-3DDC84.svg" />
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB.svg" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-000000.svg" />
 </p>
 
 ![Portada de De-Tube](docs/assets/cover.png)
 
-**De-Tube** es una aplicación de escritorio para Windows que abre la interfaz real de YouTube en una ventana WebView2 con tu propia cuenta de Google. Bloquea los anuncios en el cliente, salta los cortes automáticamente y mantiene la reproducción al minimizar la ventana.
+**De-Tube** abre la interfaz real de YouTube con tu propia cuenta de Google: una aplicación de escritorio para Windows sobre WebView2 y un APK de Android que ejecuta `m.youtube.com` en un WebView. Bloquea los anuncios en el cliente, salta los cortes automáticamente y mantiene la reproducción al minimizar la ventana.
 
 > [!IMPORTANT]
 > De-Tube es un proyecto personal independiente. **No está afiliado, respaldado ni patrocinado por Google ni por YouTube**. El bloqueo de anuncios en el cliente puede entrar en conflicto con las condiciones de servicio de YouTube en tu país. Úsalo bajo tu responsabilidad, solo con contenido que tengas derecho a ver y respetando la legislación local.
@@ -34,6 +35,7 @@
 - **Reanudación automática** — solo silencia durante el anuncio; después restaura el volumen, la velocidad y el estado de reproducción y reanuda el vídeo principal.
 - **Reproducción en segundo plano** — se desactiva la limitación de temporizadores para que el audio siga sonando al minimizar.
 - **Pantalla completa y ventanas de Google** — la pantalla completa, el modo cine y las ventanas de inicio de sesión se quedan dentro de la app.
+- **APK de Android** — abre YouTube directamente, con pantalla completa nativa que gira a horizontal y un pellizco que escala solo el vídeo, sin botones superpuestos.
 - **Sesión persistente** — la sesión de Google sobrevive a los reinicios en un perfil local de WebView2.
 - **Sin telemetría** — sin analítica, sin cuentas y sin servidor propio. El tráfico va a YouTube/Google y, solo si haces clic, a PayPal.
 - **Configuración endurecida** — CSP estricta, enlaces externos limitados a una lista blanca y depuración remota desactivada en las compilaciones release.
@@ -42,18 +44,26 @@
 
 | | |
 | --- | --- |
-| Sistema | Windows 10 u 11, x64 |
+| Sistema | Windows 10 u 11, x64 · Android 7.0+ (arm64) |
 | WebView2 | Runtime Evergreen (incluido en Windows 11; el instalador puede descargarlo) |
-| Disco | ~10 MB |
+| Disco | ~10 MB (Windows) · ~6 MB (APK de Android) |
 | Solo para compilar | Node.js 20+, Rust estable, Visual Studio 2022 Build Tools con la carga de trabajo de C++ |
 
 ## Instalación
 
-### Instalador (recomendado)
+### Instalador de Windows (recomendado)
 
-1. Descarga `De-Tube_0.1.0_x64-setup.exe` desde **Releases**.
+1. Descarga `De-Tube_0.1.0_x64-setup.exe` desde la **release v0.1.0**.
 2. Ejecútalo. Se instala por usuario y no requiere permisos de administrador.
 3. El binario aún no está firmado, así que SmartScreen puede mostrar *Windows protegió tu PC*. Elige **Más información → Ejecutar de todas formas** solo si lo descargaste de este repositorio.
+
+### APK de Android
+
+1. Descarga `detube-0.1.1-arm64-release.apk` desde la **release v0.1.1**.
+2. Ábrelo en el móvil y permite instalar desde esta fuente cuando Android lo pida.
+3. El APK es para móviles arm64 y abre YouTube directamente. Va firmado con la clave de depuración, así que Play Protect puede avisar: instálalo solo si lo descargaste de este repositorio.
+
+Compilación, firma y pruebas en emulador: **[APK de Android](docs/es/android.md)**.
 
 ### Compilar desde el código
 
@@ -78,6 +88,8 @@ Requisitos completos e instrucciones paso a paso: **[Instalación](docs/es/insta
 2. Pulsa **Abrir YouTube** (o <kbd>Enter</kbd>).
 3. Inicia sesión con tu cuenta de Google. Completa el 2FA dentro de la ventana de la app.
 4. Disfruta como siempre. Los anuncios se bloquean y se saltan; al cerrar la ventana de YouTube vuelves a la portada.
+
+En Android el APK se salta la portada y abre YouTube directamente; usa el gesto atrás del sistema para salir de pantalla completa.
 
 | Atajo | Acción |
 | --- | --- |

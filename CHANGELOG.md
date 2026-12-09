@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
 ### Added
 
 - Bilingual project showcase (`PRESENTATION.md` / `PRESENTACION.md`) with real cover captures, the story behind the project, the "AI for good" approach and the free-apps-for-a-coffee model.
@@ -70,5 +72,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Documented the only accepted advisory (`RUSTSEC-2026-0543`, unmaintained `chrono`, not built on Windows) in `src-tauri/.cargo/audit.toml`.
 - `cargo audit` and `npm audit` clean at release time.
 
-[Unreleased]: https://github.com/Arben-TEC/de-tube/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Arben-TEC/de-tube/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Arben-TEC/de-tube/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Arben-TEC/de-tube/releases/tag/v0.1.0

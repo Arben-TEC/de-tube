@@ -7,6 +7,8 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [0.1.1] - 2026-12-09
+
 ### Añadido
 
 - Presentación bilingüe del proyecto (`PRESENTACION.md` / `PRESENTATION.md`) con capturas reales de la portada, la historia del proyecto, el enfoque «IA para bien» y el modelo de apps gratis a cambio de un café.
@@ -70,5 +72,6 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Documentado el único aviso aceptado (`RUSTSEC-2026-0543`, `chrono` sin mantenedor, no se compila en Windows) en `src-tauri/.cargo/audit.toml`.
 - `cargo audit` y `npm audit` limpios en el momento de la release.
 
-[Sin publicar]: https://github.com/Arben-TEC/de-tube/compare/v0.1.0...HEAD
+[Sin publicar]: https://github.com/Arben-TEC/de-tube/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Arben-TEC/de-tube/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Arben-TEC/de-tube/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 # Instalación
 
-De-Tube 0.1.0 está pensado para **Windows 10/11 x64**. Todavía no hay instalador para otras plataformas.
+De-Tube está pensado para **Windows 10/11 x64** en escritorio. También hay un **APK de Android** (arm64): consulta [APK de Android](android.md) para compilarlo, firmarlo e instalarlo.
 
 ## Requisitos
 

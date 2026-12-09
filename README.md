@@ -16,13 +16,14 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-yellow.svg" />
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D6.svg" />
+  <img alt="Platform: Android" src="https://img.shields.io/badge/platform-Android-3DDC84.svg" />
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB.svg" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-000000.svg" />
 </p>
 
 ![De-Tube cover](docs/assets/cover.png)
 
-**De-Tube** is a small Windows desktop app that opens the real YouTube interface inside a WebView2 window with your own Google account. It blocks ads on the client, skips ad breaks automatically, and keeps playback running when you minimize the window.
+**De-Tube** opens the real YouTube interface with your own Google account: a Windows desktop app built on WebView2 and an Android APK that runs `m.youtube.com` in a WebView. It blocks ads on the client, skips ad breaks automatically, and keeps playback running when you minimize the window.
 
 > [!IMPORTANT]
 > De-Tube is an independent personal project. It is **not affiliated with, endorsed by, or sponsored by Google or YouTube**. Client-side ad blocking may conflict with YouTube's Terms of Service in your country. Use it at your own risk, only with content you are allowed to watch, and respect local law.
@@ -34,6 +35,7 @@
 - **Automatic resume** — mutes only during the ad, then restores volume, speed and playback state and resumes the main video.
 - **Background playback** — timer throttling is disabled so audio keeps playing while the window is minimized.
 - **Fullscreen and Google pop-ups** — fullscreen, theater mode and sign-in windows stay inside the app.
+- **Android APK** — opens YouTube directly, with native fullscreen that rotates to landscape, and a pinch that scales only the video, without extra overlay buttons.
 - **Persistent session** — the Google session survives restarts in a local WebView2 profile.
 - **No telemetry** — no analytics, no accounts, no backend. Traffic goes to YouTube/Google and, only if you click it, PayPal.
 - **Hardened by default** — strict CSP, external links limited to an allowlist, remote debugging disabled in release builds.
@@ -42,18 +44,26 @@
 
 | | |
 | --- | --- |
-| OS | Windows 10 or 11, x64 |
+| OS | Windows 10 or 11, x64 · Android 7.0+ (arm64) |
 | WebView2 | Evergreen runtime (included in Windows 11; the installer can bootstrap it) |
-| Disk | ~10 MB |
+| Disk | ~10 MB (Windows) · ~6 MB (Android APK) |
 | Build only | Node.js 20+, Rust stable, Visual Studio 2022 Build Tools with the C++ workload |
 
 ## Installation
 
-### Installer (recommended)
+### Windows installer (recommended)
 
-1. Download `De-Tube_0.1.0_x64-setup.exe` from **Releases**.
+1. Download `De-Tube_0.1.0_x64-setup.exe` from the **v0.1.0 release**.
 2. Run it. It installs per user and does not require administrator rights.
 3. The binary is not code-signed yet, so SmartScreen may show *Windows protected your PC*. Choose **More info → Run anyway** only if you downloaded it from this repository.
+
+### Android APK
+
+1. Download `detube-0.1.1-arm64-release.apk` from the **v0.1.1 release**.
+2. Open it on the phone and allow installing from this source when Android asks.
+3. The APK targets arm64 phones and opens YouTube directly. It is signed with a debug key, so Play Protect may warn: install it only if you downloaded it from this repository.
+
+Full Android build, signing and emulator instructions: **[Android APK](docs/en/android.md)**.
 
 ### Build from source
 
@@ -78,6 +88,8 @@ Full prerequisites and step-by-step instructions: **[Installation](docs/en/insta
 2. Press **Abrir YouTube** (or <kbd>Enter</kbd>).
 3. Sign in with your Google account. Complete 2FA inside the app window.
 4. Watch as usual. Ads are blocked and skipped; closing the YouTube window returns to the cover.
+
+On Android the APK skips the cover and opens YouTube directly; use the system back gesture to leave fullscreen.
 
 | Shortcut | Action |
 | --- | --- |

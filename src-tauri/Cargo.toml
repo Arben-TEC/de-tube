@@ -1,6 +1,6 @@
 [package]
 name = "detube"
-version = "0.1.0"
+version = "0.1.1"
 description = "De-Tube: YouTube sin anuncios con tu cuenta. | Ad-free YouTube with your own account."
 authors = ["Arben-TEC"]
 license = "MIT"
