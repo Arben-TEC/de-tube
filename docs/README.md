@@ -12,6 +12,7 @@
 | [Examples](en/examples.md) | Common workflows and expected results |
 | [Troubleshooting](en/troubleshooting.md) | Symptom → cause → fix |
 | [Development](en/development.md) | Architecture, commands, security rules and QA |
+| [Android APK](en/android.md) | Build the APK, sign it, install it and test it in an emulator |
 | [Releasing](en/releasing.md) | Versioning, changelog and GitHub releases |
 
 ## Español
@@ -24,6 +25,7 @@
 | [Ejemplos](es/ejemplos.md) | Flujos habituales y resultado esperado |
 | [Solución de problemas](es/solucion-de-problemas.md) | Síntoma → causa → solución |
 | [Desarrollo](es/desarrollo.md) | Arquitectura, comandos, reglas de seguridad y QA |
+| [APK de Android](es/android.md) | Compilar el APK, firmarlo, instalarlo y probarlo en un emulador |
 | [Publicación](es/publicacion.md) | Versionado, changelog y releases en GitHub |
 
 ---

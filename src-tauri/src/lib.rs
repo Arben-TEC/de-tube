@@ -1,7 +1,12 @@
+#[cfg(desktop)]
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 const ADBLOCK_SCRIPT: &str = include_str!("../../src/adblock.js");
+#[cfg(mobile)]
+const MOBILE_SCRIPT: &str = include_str!("../../src/mobile.js");
+#[cfg(mobile)]
+const YOUTUBE_URL: &str = "https://m.youtube.com/";
 
 #[cfg(windows)]
 fn open_external(url: &str) {
@@ -10,11 +15,22 @@ fn open_external(url: &str) {
         .spawn();
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(mobile)))]
 fn open_external(url: &str) {
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
 
+/// En Android los enlaces externos se abren en el navegador del sistema
+/// mediante el plugin oficial `opener`.
+#[cfg(mobile)]
+fn open_external(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(url, None::<String>)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(desktop)]
 fn show_cover(app: &tauri::AppHandle) {
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.show();
@@ -22,22 +38,67 @@ fn show_cover(app: &tauri::AppHandle) {
     }
 }
 
+/// En móvil Tauri solo admite un WebView, así que se crea aquí con el script
+/// antianuncios como script de arranque (se ejecuta antes que el JS de YouTube
+/// en cada navegación). En Android abre YouTube directamente (sin portada).
+#[cfg(mobile)]
+fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let url: tauri::Url = YOUTUBE_URL.parse().expect("URL de YouTube válida");
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        .initialization_script(ADBLOCK_SCRIPT)
+        .initialization_script(MOBILE_SCRIPT)
+        // UA de Chrome móvil sin el token "wv" que delata al WebView.
+        .user_agent(
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 \
+             (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36",
+        )
+        .build()?;
+    Ok(())
+}
+
 /// Abre un enlace externo en el navegador del sistema. Solo se permite PayPal,
 /// para evitar que la portada pueda abrir URLs arbitrarias.
 #[tauri::command]
-fn open_support(url: String) -> Result<(), String> {
+fn open_support(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let parsed: tauri::Url = url.parse().map_err(|e| format!("URL inválida: {e}"))?;
     let host = parsed.host_str().unwrap_or_default();
     const ALLOWED: &[&str] = &["paypal.me", "www.paypal.me", "paypal.com", "www.paypal.com"];
     if !ALLOWED.iter().any(|allowed| host == *allowed) {
         return Err("Enlace no permitido".into());
     }
-    open_external(parsed.as_str());
-    Ok(())
+    #[cfg(mobile)]
+    {
+        open_external(&app, parsed.as_str())
+    }
+    #[cfg(desktop)]
+    {
+        let _ = &app;
+        open_external(parsed.as_str());
+        Ok(())
+    }
 }
 
 #[tauri::command]
 async fn open_youtube(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        open_youtube_desktop(app)
+    }
+    // En Android no hay segunda ventana: se navega el WebView principal.
+    #[cfg(mobile)]
+    {
+        let main = app
+            .get_webview_window("main")
+            .ok_or_else(|| "Ventana principal no disponible".to_string())?;
+        let url: tauri::Url = YOUTUBE_URL
+            .parse()
+            .map_err(|e| format!("URL inválida: {e}"))?;
+        main.navigate(url).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(desktop)]
+fn open_youtube_desktop(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window("youtube") {
         let _ = existing.show();
         let _ = existing.set_focus();
@@ -56,6 +117,7 @@ async fn open_youtube(app: tauri::AppHandle) -> Result<(), String> {
     result
 }
 
+#[cfg(desktop)]
 fn build_youtube_window(app: tauri::AppHandle) -> Result<(), String> {
     let url: tauri::Url = "https://www.youtube.com/"
         .parse()
@@ -118,17 +180,34 @@ fn build_youtube_window(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // El plugin solo se usa en Android para abrir PayPal fuera de la app.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_opener::init());
+
+    builder
+        .setup(|app| {
+            // En escritorio la ventana "main" la crea Tauri desde tauri.conf.json.
+            #[cfg(mobile)]
+            build_main_window(app.handle())?;
+            #[cfg(desktop)]
+            let _ = app;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![open_youtube, open_support])
         .on_window_event(|window, event| {
             // Volver a la portada únicamente cuando el usuario cierra la
             // ventana de YouTube. Los cambios de tamaño/pantalla completa no
             // tocan la portada.
+            #[cfg(desktop)]
             if window.label() == "youtube"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {
                 show_cover(&window.app_handle().clone());
             }
+            #[cfg(mobile)]
+            let _ = (window, event);
         })
         .run(tauri::generate_context!())
         .expect("error al iniciar De-Tube");

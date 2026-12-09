@@ -1,6 +1,10 @@
 /*
  * De-Tube · userscript inyectado en el WebView de YouTube.
  * Se ejecuta antes que el JS de la página en cada navegación.
+ *
+ * Prioridades: bloquear sin romper la reproducción y sin cargar el hilo
+ * principal. Todo lo que se ejecuta en cada tick es barato (classList y unas
+ * pocas búsquedas locales); el trabajo pesado se hace una sola vez.
  */
 (() => {
   "use strict";
@@ -26,100 +30,60 @@
     });
   } catch (_) {}
 
-  /* ---------- 1b. Limpiar respuestas de la API del reproductor (navegación SPA) ---------- */
-  // YouTube pide /youtubei/v1/player al cambiar de vídeo sin recargar. Ahí vienen
-  // los adPlacements de los anuncios mid-roll de vídeos largos. Se eliminan antes
-  // de que el reproductor los lea, para que nunca programe un corte publicitario.
-  function stripAdsFromResponse(data) {
-    if (!data || typeof data !== "object") return data;
-    for (const key of ["adPlacements", "playerAds", "adSlots"]) {
-      if (key in data) delete data[key];
-    }
-    return data;
-  }
-
-  function cleanJsonText(text) {
-    if (!text || typeof text !== "string") return text;
-    try {
-      const data = JSON.parse(text);
-      return JSON.stringify(stripAdsFromResponse(data));
-    } catch (_) {
-      return text;
-    }
-  }
+  /* ---------- 1b. Bloquear la red de anuncios ---------- */
+  // No se reescribe /youtubei/v1/player: clonar y parsear cientos de KB en cada
+  // vídeo añadía latencia. Los anuncios mid-roll se saltan en la sección 3.
+  const AD_ENDPOINT_RE = /youtubei\/v1\/(get_ad|getad|ads|player_ad|getAdPlacements)/i;
 
   try {
     const nativeFetch = window.fetch;
     if (typeof nativeFetch === "function") {
       window.fetch = function (...args) {
-        return nativeFetch.apply(this, args).then((response) => {
-          try {
-            const raw = args[0];
-            const url = typeof raw === "string" ? raw : (raw && raw.url) || "";
-            if (AD_ENDPOINT_RE.test(url)) {
-              // Petición de anuncio: devolver una respuesta vacía y válida.
-              return new Response("{}", {
+        try {
+          const raw = args[0];
+          const url = typeof raw === "string" ? raw : (raw && raw.url) || "";
+          if (AD_ENDPOINT_RE.test(url)) {
+            // Petición de anuncio: respuesta vacía y válida, sin tocar la red.
+            return Promise.resolve(
+              new Response("{}", {
                 status: 200,
                 statusText: "OK",
                 headers: { "Content-Type": "application/json" },
-              });
-            }
-            if (/youtubei\/v1\/player/.test(url) && response && typeof response.clone === "function") {
-              return response
-                .clone()
-                .text()
-                .then((text) =>
-                  new Response(cleanJsonText(text), {
-                    status: response.status,
-                    statusText: response.statusText,
-                    headers: response.headers,
-                  })
-                )
-                .catch(() => response);
-            }
-          } catch (_) {}
-          return response;
-        });
+              })
+            );
+          }
+        } catch (_) {}
+        return nativeFetch.apply(this, args);
       };
     }
   } catch (_) {}
 
-  // Bloquear también las peticiones que devuelven los anuncios (get_ad/ads).
-  // Al no llegar el anuncio, YouTube pasa al vídeo principal directamente.
-  const AD_ENDPOINT_RE = /youtubei\/v1\/(get_ad|getad|ads|player_ad|getAdPlacements)/i;
-
+  // Algunos anuncios llegan por XHR: se abortan justo antes de enviarse.
   try {
     const nativeOpen = XMLHttpRequest.prototype.open;
+    const nativeSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-      const u = String(url);
-      this.__detubeIsPlayer = /youtubei\/v1\/player/.test(u);
-      this.__detubeIsAd = AD_ENDPOINT_RE.test(u);
-      if (this.__detubeIsAd) {
-        // Abortar antes de enviar para que no haya vídeo de anuncio que cargar.
-        try { this.abort(); } catch (_) {}
-      }
+      this.__detubeIsAd = AD_ENDPOINT_RE.test(String(url));
       return nativeOpen.call(this, method, url, ...rest);
     };
-    for (const prop of ["responseText", "response"]) {
-      const descriptor = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, prop);
-      if (!descriptor || typeof descriptor.get !== "function") continue;
-      Object.defineProperty(XMLHttpRequest.prototype, prop, {
-        configurable: true,
-        get() {
-          const value = descriptor.get.call(this);
-          if (!this.__detubeIsPlayer) return value;
-          if (typeof value === "string") return cleanJsonText(value);
-          if (prop === "response" && value && typeof value === "object") {
-            stripAdsFromResponse(value);
-          }
-          return value;
-        },
-      });
-    }
+    XMLHttpRequest.prototype.send = function (...args) {
+      if (this.__detubeIsAd) {
+        try { this.abort(); } catch (_) {}
+        return;
+      }
+      return nativeSend.apply(this, args);
+    };
   } catch (_) {}
 
-  /* ---------- 2. CSS antianuncios (invisible total) ---------- */
+  /* ---------- 2. CSS antianuncios ---------- */
+  // Los selectores `:has()` y los `[class*=...]` globales obligan a recalcular
+  // estilos de todo el documento en cada mutación. Aquí se limita el trabajo
+  // al reproductor y a los componentes de anuncio conocidos.
   const AD_CSS = `
+    /* Etiquetas detectadas por texto durante un anuncio (badge "Ad"). */
+    .detube-ad-hidden {
+      display: none !important;
+    }
     /* Anuncios del feed y la portada */
     ytd-ad-slot-renderer,
     ytd-in-feed-ad-layout-renderer,
@@ -134,53 +98,117 @@
     ytd-compact-promoted-video-renderer,
     ytd-display-ad-renderer,
     ytd-companion-slot-renderer,
-    ytd-action-companion-ad-renderer,
     ytd-player-legacy-desktop-watch-ads-renderer,
     ytd-ads-engagement-panel-content-renderer,
     ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
-    ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
-    ytd-rich-item-renderer:has(ytd-in-feed-ad-layout-renderer),
-    ytd-rich-section-renderer:has(ytd-statement-banner-renderer),
     #masthead-ad,
     #player-ads,
     #offer-module,
     #panels ytd-ads-engagement-panel-content-renderer,
     ytmusic-mealbar-promo-renderer,
-    /* Todo el UI del reproductor de anuncios: barra amarilla, contador,
-       botón de saltar, etiquetas y overlays. El módulo se conserva para poder
-       seguir detectando y saltando el anuncio por JS. */
-    [class*="ytp-ad"]:not(.ytp-ad-module),
-    .ytp-ad-progress-list,
-    .ytp-ad-progress,
-    .ytp-ad-progress-bar,
-    .ytp-ad-message-container,
-    .ytp-ad-skip-button-container,
-    .ytp-ad-overlay-container,
-    .ytp-ad-overlay-slot,
-    .ytp-ad-player-overlay,
-    .ytp-ad-image-overlay,
-    .ytp-ad-text-overlay,
-    .ytp-ad-survey,
-    .ytp-ad-clickable-area,
-    .ytp-ad-preview-container,
-    .ytp-ad-duration-remaining,
-    .ytp-ad-time,
-    .ytp-ad-text,
-    .ytp-ad-bumper,
-    .ytp-ad-interrupt-label,
-    .ytp-ad-persistent-progress-bar-container,
+    /* UI del anuncio dentro del reproductor. El módulo se oculta entero; el
+       botón de saltar sigue existiendo en el DOM y se pulsa por JS. */
+    #movie_player .ytp-ad-module,
+    #movie_player .ytp-ad-progress-list,
+    #movie_player .ytp-ad-progress,
+    #movie_player .ytp-ad-progress-bar,
+    #movie_player .ytp-ad-message-container,
+    #movie_player .ytp-ad-skip-button-container,
+    #movie_player .ytp-ad-overlay-container,
+    #movie_player .ytp-ad-overlay-slot,
+    #movie_player .ytp-ad-player-overlay,
+    #movie_player .ytp-ad-image-overlay,
+    #movie_player .ytp-ad-text-overlay,
+    #movie_player .ytp-ad-survey,
+    #movie_player .ytp-ad-clickable-area,
+    #movie_player .ytp-ad-preview-container,
+    #movie_player .ytp-ad-duration-remaining,
+    #movie_player .ytp-ad-time,
+    #movie_player .ytp-ad-text,
+    #movie_player .ytp-ad-bumper,
+    #movie_player .ytp-ad-interrupt-label,
+    #movie_player .ytp-ad-persistent-progress-bar-container,
     #movie_player.ad-showing .ytp-progress-bar,
     #movie_player.ad-interrupting .ytp-progress-bar {
       display: none !important;
     }
-    /* El vídeo del anuncio queda invisible pero sigue en el layout: así se
-       puede acelerar/saltar en segundo plano sin que se vea ni la barra. */
+    /* El vídeo del anuncio queda invisible pero sigue reproduciéndose: así se
+       acelera y se salta sin que se vea ni la barra ni el contador. */
+    #movie_player.ad-showing video,
+    #movie_player.ad-interrupting video {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* YouTube móvil (m.youtube.com) */
+    ytm-promoted-sparkles-web-renderer,
+    ytm-promoted-video-renderer,
+    ytm-compact-promoted-video-renderer,
+    ytm-companion-slot-renderer,
+    ytm-display-ad-renderer,
+    ytm-ad-slot-renderer,
+    ytm-in-feed-ad-layout-renderer,
+    ytm-banner-promo-renderer,
+    ytm-statement-banner-renderer,
+    ytm-brand-video-shelf-renderer,
+    ytm-brand-video-singleton-renderer,
+    ytm-mealbar-promo-renderer,
+    ad-slot-renderer {
+      display: none !important;
+    }
+
+    /* Cualquier descendiente del reproductor con clase de anuncio queda
+       oculto mientras dura el anuncio. Esto cubre el badge "Ad", la barra
+       amarilla y los overlays que YouTube móvil pinta con nombres distintos
+       a los de escritorio. Se limita al reproductor y solo durante el
+       anuncio para no ocultar controles normales. */
+    #movie_player.ad-showing [class*="ad-"],
+    #movie_player.ad-interrupting [class*="ad-"],
+    #movie_player.detube-ad [class*="ad-"],
+    #movie_player.ad-showing [class*="advert"],
+    #movie_player.ad-interrupting [class*="advert"],
+    #movie_player.detube-ad [class*="advert"],
+    #movie_player .ytp-ad-badge,
+    #movie_player .ytp-ad-simple-ad-badge,
+    #movie_player .ytp-ad-player-overlay-layout,
+    #movie_player .ytp-ad-info-hover-text-button,
+    #movie_player .ytp-ad-button,
+    #movie_player .ytp-ad-feedback-dialog-container,
+    #movie_player .ytp-ad-progress-bar-container,
     #movie_player.ad-showing video,
     #movie_player.ad-interrupting video,
-    .ytp-ad-module video {
+    #movie_player.detube-ad video {
+      display: none !important;
+    }
+    #movie_player.ad-showing video,
+    #movie_player.ad-interrupting video,
+    #movie_player.detube-ad video {
       opacity: 0 !important;
-      visibility: hidden !important;
       pointer-events: none !important;
+    }
+
+    /* Overlays de anuncio de m.youtube que viven fuera del reproductor. */
+    ytm-player-ad-badge,
+    ytm-player-ad-overlay,
+    ytm-ad-badge,
+    ytm-ad-overlay,
+    ytm-ad-progress-bar,
+    ytm-ad-skip-button,
+    .ad-badge,
+    .advertisement-badge,
+    body.detube-ad ytm-player-ad-badge,
+    body.detube-ad ytm-player-ad-overlay,
+    body.detube-ad ytm-ad-badge,
+    body.detube-ad ytm-ad-overlay,
+    body.detube-ad .ytp-ad-badge,
+    body.detube-ad .ad-badge,
+    html.detube-ad ytm-player-ad-badge,
+    html.detube-ad ytm-player-ad-overlay,
+    html.detube-ad ytm-ad-badge,
+    html.detube-ad ytm-ad-overlay,
+    html.detube-ad .ytp-ad-badge,
+    html.detube-ad .ad-badge {
+      display: none !important;
     }
   `;
 
@@ -208,10 +236,44 @@
     ".ytp-ad-overlay-close-container button",
     ".ytp-ad-overlay-close-button-modern",
   ];
-  const PLAY_SELECTORS = [
-    ".ytp-large-play-button",
-    ".ytp-play-button",
-  ];
+
+  // Etiquetas de anuncio que YouTube móvil pinta como texto suelto ("Ad",
+  // "Anuncio", "Ad · 0:12"...) y que no siempre llevan una clase ad-*.
+  const AD_LABEL_RE = /^(?:ad|ads|anuncio|anuncios|publicidad|patrocinado|sponsored)(?:\b|[·:•\-–—])/i;
+
+  function setAdMode(on, player) {
+    const value = !!on;
+    for (const node of [document.documentElement, document.body, player]) {
+      if (!node) continue;
+      try { node.classList.toggle("detube-ad", value); } catch (_) {}
+    }
+    if (!value) {
+      for (const node of document.querySelectorAll(".detube-ad-hidden")) {
+        node.classList.remove("detube-ad-hidden");
+      }
+    }
+  }
+
+  /** Oculta el badge/contador del anuncio aunque no tenga una clase conocida. */
+  function hideAdLabels(player) {
+    if (!player) return;
+    const nodes = player.querySelectorAll(
+      "span, div, ytm-formatted-string, yt-formatted-string, button, [aria-label]",
+    );
+    let scanned = 0;
+    for (const el of nodes) {
+      if (++scanned > 700) break;
+      if (el.childElementCount > 0 && !el.hasAttribute("aria-label")) continue;
+      const text = (el.textContent || "").trim();
+      const label = (el.getAttribute("aria-label") || "").trim();
+      if (
+        (text && text.length <= 48 && AD_LABEL_RE.test(text)) ||
+        (label && label.length <= 64 && AD_LABEL_RE.test(label))
+      ) {
+        el.classList.add("detube-ad-hidden");
+      }
+    }
+  }
 
   // Contadores de diagnóstico (solo se leen por CDP, no afectan al usuario).
   const stats = (window.__DETUBE_STATS__ = {
@@ -224,6 +286,16 @@
     lastAdAt: 0,
     resumes: 0,
   });
+
+  // Diagnóstico mínimo: solo se emite al empezar/terminar un anuncio o al
+  // intentar un avance, nunca en cada tick. En Android aparece en logcat como
+  // "Console"; en escritorio, en la consola del WebView.
+  const log = (...parts) => {
+    try { console.info("[DeTube]", ...parts); } catch (_) {}
+  };
+  // Solo para pruebas manuales con logcat: imprime el estado del reproductor
+  // cada segundo (incluye el id del vídeo, así que debe quedar desactivado).
+  const DIAG = false;
 
   function clickFirst(selectors) {
     for (const selector of selectors) {
@@ -250,26 +322,6 @@
     }
   }
 
-  let adMutedState = null;
-  let adRateState = null;
-  let wasShowingAd = false;
-
-  function killEnforcementDialog() {
-    const dialogs = document.querySelectorAll(
-      "ytd-enforcement-message-view-model, tp-yt-paper-dialog, ytd-popup-container"
-    );
-    for (const dialog of dialogs) {
-      const text = (dialog.textContent || "").toLowerCase();
-      const isAdDialog =
-        /ad\s*blocker|bloqueador|adblock|bloqueur|werbung|advertis|pubblicit|реклам|広告/.test(text);
-      if (isAdDialog) {
-        dialog.remove();
-        document.querySelectorAll("tp-yt-iron-overlay-backdrop").forEach((n) => n.remove());
-        forcePlay(document.getElementById("movie_player"));
-      }
-    }
-  }
-
   /** Reanuda el vídeo principal poco después de saltar un anuncio. */
   function resumeAfterAd(player) {
     const delays = [120, 400, 900];
@@ -277,82 +329,331 @@
       setTimeout(() => {
         const p = document.getElementById("movie_player") || player;
         const v = p && (p.querySelector("video") || document.querySelector("video"));
+        if (delay === 120) {
+          log("content resume", v ? v.currentTime : NaN, "dur", v ? v.duration : NaN);
+        }
         if (p && v && v.paused) forcePlay(p);
       }, delay);
     }
   }
 
-  function tick() {
-    installCss();
-    killEnforcementDialog();
+  /**
+   * El diálogo de "detectamos tu bloqueador" es raro y caro de buscar con
+   * textContent sobre todo el documento. Se consulta solo el componente
+   * específico (una búsqueda barata que casi siempre devuelve null).
+   */
+  function killEnforcementDialog() {
+    const node = document.querySelector("ytd-enforcement-message-view-model");
+    if (!node) return;
+    const dialog = node.closest("tp-yt-paper-dialog, ytd-popup-container") || node;
+    const text = (dialog.textContent || "").toLowerCase();
+    const isAdDialog =
+      /ad\s*blocker|bloqueador|adblock|bloqueur|werbung|advertis|pubblicit|рекла́м|広告/.test(text);
+    if (!isAdDialog) return;
+    dialog.remove();
+    document.querySelectorAll("tp-yt-iron-overlay-backdrop").forEach((n) => n.remove());
+    forcePlay(document.getElementById("movie_player"));
+  }
 
-    const player = document.getElementById("movie_player");
-    if (!player) return;
-
-    // Detección ampliada: los mid-roll a veces no ponen la clase "ad-showing"
-    // en el reproductor principal, pero sí dejan el módulo de anuncio visible.
-    const adOverlay = player.querySelector(
-      ".ytp-ad-player-overlay, .ytp-ad-image-overlay, .ytp-ad-text-overlay"
+  /** Quita del feed los huecos que dejan los anuncios ya ocultos por CSS. */
+  function cleanFeedAds() {
+    const nodes = document.querySelectorAll(
+      "ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytm-ad-slot-renderer",
     );
-    const adVideo = player.querySelector(".ytp-ad-module video");
-    const isAd =
-      player.classList.contains("ad-showing") ||
-      player.classList.contains("ad-interrupting") ||
-      !!(adOverlay && adOverlay.getBoundingClientRect().width > 0) ||
-      !!(adVideo && adVideo.getBoundingClientRect().width > 0);
-    const video = player.querySelector("video");
-
-    if (isAd) {
-      if (!stats.firstAdAt) stats.firstAdAt = Date.now();
-      stats.lastAdAt = Date.now();
-      stats.adTicks++;
-      wasShowingAd = true;
-      if (video) {
-        if (adMutedState === null) adMutedState = video.muted;
-        if (adRateState === null) adRateState = video.playbackRate;
-        video.muted = true;
-        // 1) Acelerar el anuncio al máximo para que acabe en ~1s aunque YouTube
-        //    impida el seek durante sus primeros segundos.
-        try { video.playbackRate = 16; stats.rateSet++; } catch (_) {}
-        // 2) Avanzar hasta el final. fastSeek ocasiona menos espera en DASH.
-        const dur = video.duration;
-        if (Number.isFinite(dur) && dur > 0) {
-          const target = Math.max(0, dur - 0.05);
-          if (video.currentTime < target) {
-            stats.seekAttempts++;
-            try {
-              if (typeof video.fastSeek === "function") video.fastSeek(target);
-              else video.currentTime = target;
-              stats.seekOk++;
-            } catch (_) {
-              try { video.currentTime = target; stats.seekOk++; } catch (_) {}
-            }
-          }
-        }
-        try { video.play(); } catch (_) {}
-        if (clickFirst(SKIP_SELECTORS)) stats.skipClicks++;
-        clickFirst(CLOSE_SELECTORS);
-      }
-    } else {
-      if (adMutedState !== null) {
-        if (video) video.muted = adMutedState;
-        adMutedState = null;
-      }
-      if (adRateState !== null) {
-        if (video) video.playbackRate = adRateState;
-        adRateState = null;
-      }
-      // El anuncio acaba de desaparecer: arranca el vídeo principal automáticamente.
-      if (wasShowingAd) {
-        wasShowingAd = false;
-        stats.resumes++;
-        resumeAfterAd(player);
-      }
+    for (const node of nodes) {
+      const item = node.closest("ytd-rich-item-renderer, ytd-rich-section-renderer");
+      (item || node).remove();
     }
   }
 
-  setInterval(tick, 100);
+  const playerEl = () => document.getElementById("movie_player");
+
+  let adActive = false;
+  let adSeekDone = false;
+  let adDuration = NaN;
+  let lastAdDuration = NaN;
+  let adEndedAt = 0;
+  let savedMuted = null;
+  let savedRate = null;
+  let mainDuration = NaN;
+  let wasShowingAd = false;
+  let fastTimer = null;
+  let tickScheduled = false;
+  let observedPlayer = null;
+  let playerObserver = null;
+
+  /** Señal fiable de anuncio: clases del reproductor o botón de saltar. */
+  function adSignal(player) {
+    return (
+      player.classList.contains("ad-showing") ||
+      player.classList.contains("ad-interrupting") ||
+      !!player.querySelector(".ytp-ad-skip-button, .ytp-skip-ad-button")
+    );
+  }
+
+  function isMainVideo(video) {
+    const duration = video.duration;
+    return (
+      Number.isFinite(duration) &&
+      Number.isFinite(mainDuration) &&
+      Math.abs(duration - mainDuration) <= 1.5
+    );
+  }
+
+  function stopFastTicker() {
+    if (fastTimer !== null) {
+      clearInterval(fastTimer);
+      fastTimer = null;
+    }
+  }
+
+  function startFastTicker() {
+    if (fastTimer !== null) return;
+    fastTimer = setInterval(tick, 180);
+  }
+
+  function endAd(video) {
+    if (!adActive) return;
+    adActive = false;
+    adSeekDone = false;
+    lastAdDuration = adDuration;
+    adEndedAt = performance.now();
+    adDuration = NaN;
+    setAdMode(false);
+    if (video) {
+      if (savedMuted !== null) video.muted = savedMuted;
+      if (savedRate !== null) {
+        try { video.playbackRate = savedRate; } catch (_) {}
+      }
+    }
+    log("ad end", lastAdDuration, "rate", video ? video.playbackRate : NaN);
+    savedMuted = null;
+    savedRate = null;
+    stopFastTicker();
+  }
+
+  /**
+   * Avanzar el anuncio a su final solo cuando consta que es un bloque más
+   * corto que el vídeo principal. Si no se conoce la duración principal (por
+   * ejemplo un pre-roll), se acelera a 16x y se pulsa "saltar": nunca se hace
+   * un seek a ciegas que podría comerse el vídeo que el usuario está viendo.
+   */
+  function seekAdToEnd(video) {
+    const duration = video.duration;
+    if (
+      adSeekDone ||
+      !Number.isFinite(duration) ||
+      duration <= 0.5 ||
+      duration > 180 ||
+      !Number.isFinite(mainDuration) ||
+      duration >= mainDuration - 10
+    ) {
+      return;
+    }
+    const target = duration - 0.15;
+    if (video.currentTime >= target - 0.5) {
+      adSeekDone = true;
+      return;
+    }
+    stats.seekAttempts++;
+    log("ad seek", video.currentTime.toFixed(1), "->", target.toFixed(1), "dur", duration, "main", mainDuration);
+    try {
+      video.currentTime = target;
+      stats.seekOk++;
+      adSeekDone = true;
+    } catch (_) {}
+  }
+
+  function handleAd(player, video) {
+    const duration = video.duration;
+    // Marca de anuncio activa: además de las clases de YouTube, se oculta
+    // cualquier badge que aparezca con texto "Ad"/"Anuncio" durante el salto.
+    setAdMode(true, player);
+
+    if (!adActive) {
+      adActive = true;
+      adSeekDone = false;
+      adDuration = duration;
+      savedMuted = video.muted;
+      savedRate = video.playbackRate;
+      wasShowingAd = true;
+      stats.adTicks++;
+      if (!stats.firstAdAt) stats.firstAdAt = Date.now();
+      stats.lastAdAt = Date.now();
+      log("ad start", duration, "main", mainDuration);
+      startFastTicker();
+      hideAdLabels(player);
+      // La UI del anuncio puede montarse unos milisegundos después.
+      setTimeout(() => hideAdLabels(playerEl()), 120);
+      setTimeout(() => hideAdLabels(playerEl()), 400);
+    } else if (
+      Number.isFinite(duration) &&
+      (!Number.isFinite(adDuration) || Math.abs(duration - adDuration) > 1)
+    ) {
+      // Otro bloque publicitario (o la duración del actual acaba de cargar):
+      // se permite un nuevo avance.
+      adSeekDone = false;
+      adDuration = duration;
+    }
+
+    video.muted = true;
+    if (video.playbackRate < 8) {
+      try { video.playbackRate = 16; stats.rateSet++; } catch (_) {}
+    }
+
+    if (clickFirst(SKIP_SELECTORS)) stats.skipClicks++;
+    clickFirst(CLOSE_SELECTORS);
+    seekAdToEnd(video);
+
+    try { video.play(); } catch (_) {}
+  }
+
+  function tick() {
+    const player = playerEl();
+    if (!player) return;
+
+    const video = player.querySelector("video");
+    if (!video) return;
+
+    if (adSignal(player) && !isMainVideo(video)) {
+      const duration = video.duration;
+      const hasSkip = !!player.querySelector(".ytp-ad-skip-button, .ytp-skip-ad-button");
+      // Una clase obsoleta puede quedarse pegada al vídeo principal. Los
+      // anuncios de YouTube duran minutos como mucho: si el elemento es muy
+      // largo y no hay botón de saltar, es contenido, no publicidad.
+      if (!(Number.isFinite(duration) && duration > 180 && !hasSkip)) {
+        handleAd(player, video);
+        return;
+      }
+    }
+
+    // La clase "ad-showing" puede quedarse un instante cuando el vídeo
+    // principal ya está en reproducción: se restaura sin tocar el seek.
+    if (adActive) endAd(video);
+
+    const duration = video.duration;
+    if (Number.isFinite(duration) && duration > 0) {
+      // Justo después de un anuncio, el elemento <video> puede conservar su
+      // duración un instante. No se toma como duración principal para no
+      // confundir el vídeo real con otro bloque publicitario.
+      const looksLikePreviousAd =
+        Number.isFinite(lastAdDuration) &&
+        Math.abs(duration - lastAdDuration) <= 1.5 &&
+        performance.now() - adEndedAt < 3000;
+      if (!looksLikePreviousAd) mainDuration = duration;
+    }
+
+    // El anuncio acaba de desaparecer: arranca el vídeo principal automáticamente.
+    if (wasShowingAd) {
+      wasShowingAd = false;
+      stats.resumes++;
+      resumeAfterAd(player);
+    }
+  }
+
+  /** Agrupa las ráfagas de mutaciones de YouTube en un solo tick. */
+  function scheduleTick() {
+    if (tickScheduled) return;
+    tickScheduled = true;
+    setTimeout(() => {
+      tickScheduled = false;
+      tick();
+    }, 30);
+  }
+
+  function attachPlayerObserver() {
+    const player = playerEl();
+    if (!player || player === observedPlayer) return;
+    if (playerObserver) playerObserver.disconnect();
+    playerObserver = new MutationObserver(scheduleTick);
+    // Solo la clase del reproductor y las mutaciones de sus hijos directos.
+    // Observar todo el subárbol dispararía el callback sin parar.
+    playerObserver.observe(player, {
+      attributes: true,
+      attributeFilter: ["class"],
+      childList: true,
+    });
+    observedPlayer = player;
+  }
+
+  // Sondeo lento de seguridad (por si YouTube no cambia la clase) y limpieza
+  // del diálogo ant-adblock. Durante un anuncio se usa el ticker rápido.
+  let tickCount = 0;
+  function safetyTick() {
+    tickCount++;
+    installCss();
+    attachPlayerObserver();
+    resetIfVideoChanged();
+    tick();
+    if (DIAG) logState();
+    if (tickCount % 2 === 0) killEnforcementDialog();
+    if (tickCount % 5 === 0) cleanFeedAds();
+  }
+  setInterval(safetyTick, 1000);
+
+  function logState() {
+    const player = playerEl();
+    const video = player && player.querySelector("video");
+    if (!video) return;
+    log(
+      "state", currentVideoKey(),
+      Math.round(video.currentTime), Math.round(video.duration),
+      "rate", video.playbackRate,
+      "muted", video.muted,
+      "paused", video.paused,
+      "ad", adActive,
+      "main", Number.isFinite(mainDuration) ? Math.round(mainDuration) : "na",
+    );
+  }
+
+  /**
+   * YouTube móvil (ytm-app) no emite `yt-navigate-start`, así que la duración
+   * del vídeo anterior nunca se limpiaba. Se detecta el cambio por la URL, que
+   * es común a móvil, escritorio y Shorts.
+   */
+  let lastVideoKey = "";
+  function currentVideoKey() {
+    const href = location.href;
+    const query = href.match(/[?&]v=([^&#]+)/);
+    if (query) return query[1];
+    const path = href.match(/\/(?:shorts|live)\/([^/?#]+)/);
+    return path ? path[1] : "";
+  }
+  function resetIfVideoChanged() {
+    const key = currentVideoKey();
+    if (key === lastVideoKey) return;
+    lastVideoKey = key;
+    resetForNavigation();
+  }
+
+  function resetForNavigation() {
+    const player = playerEl();
+    const video = player && player.querySelector("video");
+    log("nav reset", currentVideoKey(), video ? video.duration : NaN);
+    if (video && adActive) {
+      // Al cambiar de vídeo no se debe arrastrar el 16x ni el silencio del
+      // anuncio al contenido nuevo.
+      if (savedMuted !== null) video.muted = savedMuted;
+      if (savedRate !== null) {
+        try { video.playbackRate = savedRate; } catch (_) {}
+      }
+    }
+    mainDuration = NaN;
+    adActive = false;
+    adSeekDone = false;
+    adDuration = NaN;
+    wasShowingAd = false;
+    savedMuted = null;
+    savedRate = null;
+    setAdMode(false);
+    stopFastTicker();
+  }
+
   document.addEventListener("loadedmetadata", tick, true);
   document.addEventListener("play", tick, true);
-
+  document.addEventListener("yt-navigate-start", resetForNavigation, true);
+  document.addEventListener("yt-navigate-finish", () => {
+    installCss();
+    scheduleTick();
+  }, true);
 })();

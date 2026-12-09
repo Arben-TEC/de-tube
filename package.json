@@ -24,6 +24,7 @@
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
+    "android:setup": "node scripts/setup-android.mjs",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

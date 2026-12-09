@@ -3,6 +3,12 @@ const api = window.__TAURI__;
 const openBtn = document.getElementById("open");
 const quitBtn = document.getElementById("quit");
 
+// La misma portada se reutiliza en escritorio y en Android.
+if (/Android/i.test(navigator.userAgent)) {
+  const platform = document.getElementById("platform");
+  if (platform) platform.textContent = "Android";
+}
+
 async function openYouTube() {
   if (openBtn.disabled) return;
   openBtn.disabled = true;
