@@ -189,6 +189,17 @@
       pointer-events: none !important;
     }
 
+    /* Mientras se salta un anuncio tampoco debe verse su contador: se ocultan
+       los controles (donde vive el tiempo) y se restauran al quitar la clase.
+       El botón de saltar sigue en el DOM y se pulsa por JS aunque esté oculto. */
+    #movie_player.detube-ad .ytp-chrome-bottom,
+    #movie_player.detube-ad .ytp-chrome-top,
+    #movie_player.detube-ad .ytp-time-display,
+    #movie_player.detube-ad .ytp-time-current,
+    #movie_player.detube-ad .ytp-time-duration {
+      display: none !important;
+    }
+
     /* Overlays de anuncio de m.youtube que viven fuera del reproductor. */
     ytm-player-ad-badge,
     ytm-player-ad-overlay,
@@ -386,6 +397,7 @@
   let adSkipDone = false;
   let adStartedAt = 0;
   let adDuration = NaN;
+  let adLastTime = 0;
   let lastAdDuration = NaN;
   let adEndedAt = 0;
   let savedMuted = null;
@@ -401,7 +413,7 @@
   const AD_RESTART_COOLDOWN = 8000; // no reiniciar dos veces seguidas
   const AD_RESTART_MAX = 3;         // como mucho por vídeo
   let adRestartCount = 0;
-  let lastAdRestartAt = 0;
+  let lastAdRestartAt = -Infinity;
 
   /** Señal fiable de anuncio: clases del reproductor o botón de saltar. */
   function adSignal(player) {
@@ -419,6 +431,29 @@
       Number.isFinite(mainDuration) &&
       Math.abs(duration - mainDuration) <= 1.5
     );
+  }
+
+  /**
+   * Duración real del vídeo que se está viendo, según el propio reproductor.
+   * Es la señal fiable para distinguir contenido de anuncio: el `<video>` de
+   * un anuncio puede ser más largo que el pre-roll anterior y no tener todavía
+   * botón de saltar, así que comparar duraciones entre anuncios no sirve.
+   * En directos `lengthSeconds` es 0 y se ignora.
+   */
+  function knownMainDuration(player) {
+    try {
+      if (player && typeof player.getPlayerResponse === "function") {
+        const details = player.getPlayerResponse()?.videoDetails;
+        const length = Number(details && details.lengthSeconds);
+        if (Number.isFinite(length) && length > 0) return length;
+      }
+    } catch (_) {}
+    try {
+      const details = window.ytInitialPlayerResponse?.videoDetails;
+      const length = Number(details && details.lengthSeconds);
+      if (Number.isFinite(length) && length > 0) return length;
+    } catch (_) {}
+    return NaN;
   }
 
   function stopFastTicker() {
@@ -470,6 +505,7 @@
     adSeekBlocked = false;
     adSkipDone = false;
     adStartedAt = 0;
+    adLastTime = 0;
     lastAdDuration = adDuration;
     adEndedAt = performance.now();
     adDuration = NaN;
@@ -584,6 +620,7 @@
       adSkipDone = false;
       adStartedAt = performance.now();
       adDuration = duration;
+      adLastTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
       savedMuted = video.muted;
       savedRate = video.playbackRate;
       wasShowingAd = true;
@@ -596,17 +633,26 @@
       // La UI del anuncio puede montarse unos milisegundos después.
       setTimeout(() => hideAdLabels(playerEl()), 120);
       setTimeout(() => hideAdLabels(playerEl()), 400);
-    } else if (
-      Number.isFinite(duration) &&
-      (!Number.isFinite(adDuration) || Math.abs(duration - adDuration) > 1)
-    ) {
-      // Otro bloque publicitario (o la duración del actual acaba de cargar):
-      // se permite un nuevo avance.
-      adSeekDone = false;
-      adSkipDone = false;
-      adSeekBlocked = false;
-      adStartedAt = performance.now();
-      adDuration = duration;
+    } else {
+      const now = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      // Anuncios encadenados: al pasar al siguiente el tiempo del medio vuelve
+      // al principio. Hay que detectarlo aunque los dos duren lo mismo (dos
+      // pre-roll de 15 s, por ejemplo), porque entonces la duración no cambia
+      // y antes se daba el segundo por saltado sin intentarlo.
+      const chained = Number.isFinite(adLastTime) && adLastTime - now > 2;
+      // La duración del anuncio actual acaba de cargar: se permite otro avance.
+      const durationChanged =
+        Number.isFinite(duration) &&
+        (!Number.isFinite(adDuration) || Math.abs(duration - adDuration) > 1);
+      if (chained || durationChanged) {
+        adSeekDone = false;
+        adSkipDone = false;
+        adSeekBlocked = false;
+        adStartedAt = performance.now();
+        adDuration = duration;
+        if (chained) log("ad next", duration);
+      }
+      adLastTime = now;
     }
 
     video.muted = true;
@@ -635,25 +681,14 @@
     const video = player.querySelector("video");
     if (!video) return;
 
+    // Duración real del vídeo de la página. Es la referencia para no confundir
+    // un segundo anuncio (más largo que el primero) con el contenido.
+    const metaDuration = knownMainDuration(player);
+    if (Number.isFinite(metaDuration)) mainDuration = metaDuration;
+
     if (adSignal(player) && !isMainVideo(video)) {
       const duration = video.duration;
       const hasSkip = !!player.querySelector(".ytp-ad-skip-button, .ytp-skip-ad-button");
-      // Transición pre-roll -> vídeo principal: YouTube puede dejar la clase
-      // "ad-showing" un instante. Si el medio ya dura bastante más que el
-      // anuncio, es contenido: se cierra el modo anuncio y se fija la duración
-      // principal para que el siguiente tick no lo confunda ni le haga un seek.
-      if (
-        adActive &&
-        !Number.isFinite(mainDuration) &&
-        Number.isFinite(adDuration) &&
-        Number.isFinite(duration) &&
-        duration > adDuration + 2 &&
-        !hasSkip
-      ) {
-        mainDuration = duration;
-        endAd(video);
-        return;
-      }
       // Una clase obsoleta puede quedarse pegada al vídeo principal. Los
       // anuncios de YouTube duran minutos como mucho: si el elemento es muy
       // largo y no hay botón de saltar, es contenido, no publicidad.
@@ -668,7 +703,7 @@
     if (adActive) endAd(video);
 
     const duration = video.duration;
-    if (Number.isFinite(duration) && duration > 0) {
+    if (!Number.isFinite(metaDuration) && Number.isFinite(duration) && duration > 0) {
       // Justo después de un anuncio, el elemento <video> puede conservar su
       // duración un instante. No se toma como duración principal para no
       // confundir el vídeo real con otro bloque publicitario.
@@ -782,7 +817,7 @@
     adStartedAt = 0;
     adDuration = NaN;
     adRestartCount = 0;
-    lastAdRestartAt = 0;
+    lastAdRestartAt = -Infinity;
     wasShowingAd = false;
     savedMuted = null;
     savedRate = null;
