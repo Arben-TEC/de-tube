@@ -13,9 +13,11 @@
   window.__DETUBE_MOBILE__ = true;
 
   const MIN_SCALE = 1;
-  // Igual que en la app de YouTube: se puede seguir ampliando después de
-  // cubrir la pantalla (hasta 8x) para ver detalles de un frame.
-  const MAX_SCALE = 8;
+  // Un solo pellizco: se puede ampliar hasta que el vídeo CUBRE la pantalla
+  // (relleno estilo app de YouTube) y ahí se detiene. No se permite seguir
+  // ampliando para "ver detalles". Este tope es solo una red de seguridad por
+  // si el cálculo del relleno devolviera un valor absurdo.
+  const MAX_COVER_SCALE = 4;
   // Margen para decidir el "snap" entre ajuste (fit) y relleno (fill).
   // Bajo a propósito: un pellizco pequeño debe encajar a relleno, no volver a
   // ajuste y parecer que el gesto ha fallado.
@@ -289,7 +291,10 @@
   function applyScale(video, scale, x = panX, y = panY) {
     if (!video) return;
     if (baseW <= 0 || baseH <= 0) ensureBase(video);
-    currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+    // El máximo es el relleno: un pellizco nunca amplía más de lo que cubre
+    // la pantalla. Así no se puede hacer "zoom de detalle".
+    const maxScale = Math.max(MIN_SCALE, coverScale(video));
+    currentScale = Math.min(maxScale, Math.max(MIN_SCALE, scale));
     activeVideo = video;
     observeVideo(video);
     if (currentScale <= 1.01) {
@@ -324,7 +329,7 @@
 
     // Si ya cubre, no forzar más de 1.
     const needed = Math.max(cw / bw, ch / bh);
-    return Math.min(MAX_SCALE, Math.max(MIN_SCALE, needed));
+    return Math.min(MAX_COVER_SCALE, Math.max(MIN_SCALE, needed));
   }
 
   function distance(t1, t2) {
@@ -594,18 +599,15 @@
     }
 
     const fill = coverScale(video);
-    // Snap estilo YouTube:
-    // - cerca de "ajuste": vuelve a ajuste.
-    // - pellizco hacia fuera: encaja a relleno (cubrir pantalla).
-    // - por encima de relleno: mantener (zoom para detalle, hasta MAX_SCALE).
-    if (currentScale <= 1.02) {
+    // Un solo paso: o vuelve a ajuste, o encaja exactamente al relleno que
+    // cubre la pantalla. Nunca se queda en un zoom intermedio ni supera el
+    // relleno.
+    if (fill <= 1.02 || currentScale <= 1.02) {
       applyScale(video, 1, 0, 0);
-    } else if (fill > 1.05 && currentScale < fill) {
-      const mid = 1 + (fill - 1) * SNAP_RATIO;
-      applyScale(video, currentScale >= mid ? fill : 1, 0, 0);
-    } else {
-      applyScale(video, currentScale, panX, panY);
+      return;
     }
+    const mid = 1 + (fill - 1) * SNAP_RATIO;
+    applyScale(video, currentScale >= mid ? fill : 1, 0, 0);
   }
 
   function onTouchStart(e) {

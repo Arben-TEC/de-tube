@@ -133,9 +133,14 @@
       display: none !important;
     }
     /* El vídeo del anuncio queda invisible pero sigue reproduciéndose: así se
-       acelera y se salta sin que se vea ni la barra ni el contador. */
-    #movie_player.ad-showing video,
-    #movie_player.ad-interrupting video {
+       acelera y se salta sin que se vea ni la barra ni el contador.
+       Se oculta SOLO con la clase propia 'detube-ad' (que quitamos siempre al
+       terminar) y nunca con display:none: quitar el <video> del layout hacía
+       que el WebView soltara su superficie y el vídeo posterior se viera negro
+       aunque el audio siguiera. */
+    #movie_player.detube-ad video,
+    html.detube-ad #movie_player video,
+    body.detube-ad #movie_player video {
       opacity: 0 !important;
       pointer-events: none !important;
     }
@@ -174,15 +179,12 @@
     #movie_player .ytp-ad-info-hover-text-button,
     #movie_player .ytp-ad-button,
     #movie_player .ytp-ad-feedback-dialog-container,
-    #movie_player .ytp-ad-progress-bar-container,
-    #movie_player.ad-showing video,
-    #movie_player.ad-interrupting video,
-    #movie_player.detube-ad video {
+    #movie_player .ytp-ad-progress-bar-container {
       display: none !important;
     }
-    #movie_player.ad-showing video,
-    #movie_player.ad-interrupting video,
-    #movie_player.detube-ad video {
+    #movie_player.detube-ad video,
+    html.detube-ad #movie_player video,
+    body.detube-ad #movie_player video {
       opacity: 0 !important;
       pointer-events: none !important;
     }
@@ -243,11 +245,20 @@
 
   function setAdMode(on, player) {
     const value = !!on;
-    for (const node of [document.documentElement, document.body, player]) {
+    const target = player || playerEl();
+    for (const node of [document.documentElement, document.body, target]) {
       if (!node) continue;
       try { node.classList.toggle("detube-ad", value); } catch (_) {}
     }
     if (!value) {
+      // Limpieza total: el reproductor puede haber cambiado de elemento y una
+      // clase `detube-ad` colgada dejaría el <video> con opacity:0 para
+      // siempre (audio sin imagen). Se quita de donde quede.
+      try {
+        for (const node of document.querySelectorAll(".detube-ad")) {
+          node.classList.remove("detube-ad");
+        }
+      } catch (_) {}
       for (const node of document.querySelectorAll(".detube-ad-hidden")) {
         node.classList.remove("detube-ad-hidden");
       }
@@ -285,6 +296,7 @@
     firstAdAt: 0,
     lastAdAt: 0,
     resumes: 0,
+    restarts: 0,
   });
 
   // Diagnóstico mínimo: solo se emite al empezar/terminar un anuncio o al
@@ -370,6 +382,9 @@
 
   let adActive = false;
   let adSeekDone = false;
+  let adSeekBlocked = false;
+  let adSkipDone = false;
+  let adStartedAt = 0;
   let adDuration = NaN;
   let lastAdDuration = NaN;
   let adEndedAt = 0;
@@ -381,6 +396,12 @@
   let tickScheduled = false;
   let observedPlayer = null;
   let playerObserver = null;
+  // Reinicio automático cuando un anuncio no se puede saltar.
+  const AD_RESTART_MS = 3500;      // tiempo máximo esperando a que el skip surta efecto
+  const AD_RESTART_COOLDOWN = 8000; // no reiniciar dos veces seguidas
+  const AD_RESTART_MAX = 3;         // como mucho por vídeo
+  let adRestartCount = 0;
+  let lastAdRestartAt = 0;
 
   /** Señal fiable de anuncio: clases del reproductor o botón de saltar. */
   function adSignal(player) {
@@ -409,13 +430,46 @@
 
   function startFastTicker() {
     if (fastTimer !== null) return;
-    fastTimer = setInterval(tick, 180);
+    fastTimer = setInterval(tick, 120);
+  }
+
+  /**
+   * Garantiza que el <video> principal vuelva a pintar fotogramas tras el
+   * anuncio. No se toca display/opacity del propio elemento (eso rompía la
+   * superficie en Android); solo se quitan restos y se fuerza un repintado
+   * inocuo del WebView.
+   */
+  function refreshVideoSurface(video) {
+    if (!video) return;
+    try {
+      for (const prop of ["display", "visibility", "opacity", "pointer-events"]) {
+        if (video.style.getPropertyValue(prop)) video.style.removeProperty(prop);
+      }
+      if (video.paused) {
+        const p = video.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
+    } catch (_) {}
+    const nudge = () => {
+      try {
+        window.dispatchEvent(new Event("resize"));
+        const x = window.scrollX || 0;
+        const y = window.scrollY || 0;
+        window.scrollTo(x, y + 1);
+        window.scrollTo(x, y);
+      } catch (_) {}
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(nudge);
+    setTimeout(nudge, 140);
   }
 
   function endAd(video) {
     if (!adActive) return;
     adActive = false;
     adSeekDone = false;
+    adSeekBlocked = false;
+    adSkipDone = false;
+    adStartedAt = 0;
     lastAdDuration = adDuration;
     adEndedAt = performance.now();
     adDuration = NaN;
@@ -425,6 +479,7 @@
       if (savedRate !== null) {
         try { video.playbackRate = savedRate; } catch (_) {}
       }
+      refreshVideoSurface(video);
     }
     log("ad end", lastAdDuration, "rate", video ? video.playbackRate : NaN);
     savedMuted = null;
@@ -433,35 +488,87 @@
   }
 
   /**
-   * Avanzar el anuncio a su final solo cuando consta que es un bloque más
-   * corto que el vídeo principal. Si no se conoce la duración principal (por
-   * ejemplo un pre-roll), se acelera a 16x y se pulsa "saltar": nunca se hace
-   * un seek a ciegas que podría comerse el vídeo que el usuario está viendo.
+   * Anuncio que no se deja saltar (sin botón, seek bloqueado o duración
+   * desconocida): se reinicia la reproducción del vídeo actual. Se limita a
+   * unas pocas veces por vídeo para no entrar en bucle.
+   */
+  function restartVideoIfStuck(player) {
+    if (!adActive || adSkipDone) return;
+    if (performance.now() - adStartedAt < AD_RESTART_MS) return;
+    if (performance.now() - lastAdRestartAt < AD_RESTART_COOLDOWN) return;
+    if (adRestartCount >= AD_RESTART_MAX) return;
+    lastAdRestartAt = performance.now();
+    adRestartCount++;
+    const id = currentVideoKey();
+    stats.restarts = (stats.restarts || 0) + 1;
+    log("ad no skip -> restart", id, adRestartCount);
+    try {
+      if (id && typeof player.loadVideoById === "function") {
+        player.loadVideoById(id, 0);
+      } else if (typeof player.seekTo === "function") {
+        player.seekTo(0, true);
+        player.playVideo();
+      } else {
+        const v = player.querySelector("video");
+        if (v) {
+          v.currentTime = 0;
+          const p = v.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        }
+      }
+    } catch (_) {}
+    // Fuerza un nuevo arranque limpio del anuncio en el siguiente tick.
+    adSkipDone = false;
+    adSeekDone = false;
+  }
+
+  /**
+   * Avanzar el anuncio a su final. Se llama solo desde `handleAd`, donde ya se
+   * confirmó que el elemento es un anuncio, así que es seguro hacer el seek
+   * aunque todavía no se conozca la duración del vídeo principal (caso típico
+   * del pre-roll al inicio de la reproducción). Antes, sin `mainDuration`, el
+   * pre-roll nunca se avanzaba y había que esperar a que acabara.
    */
   function seekAdToEnd(video) {
     const duration = video.duration;
-    if (
-      adSeekDone ||
-      !Number.isFinite(duration) ||
-      duration <= 0.5 ||
-      duration > 180 ||
-      !Number.isFinite(mainDuration) ||
-      duration >= mainDuration - 10
-    ) {
+    if (adSeekDone || adSeekBlocked || !Number.isFinite(duration) || duration <= 0.5 || duration > 180) {
       return;
     }
-    const target = duration - 0.15;
-    if (video.currentTime >= target - 0.5) {
+    // Si conocemos el vídeo principal y lo que suena dura lo mismo, es el
+    // contenido (clase de anuncio obsoleta): no se toca.
+    if (Number.isFinite(mainDuration) && duration >= mainDuration - 10) {
+      return;
+    }
+    const target = duration - 0.1;
+    if (video.currentTime >= target - 0.4) {
       adSeekDone = true;
       return;
     }
     stats.seekAttempts++;
     log("ad seek", video.currentTime.toFixed(1), "->", target.toFixed(1), "dur", duration, "main", mainDuration);
+    const before = video.currentTime;
     try {
       video.currentTime = target;
       stats.seekOk++;
       adSeekDone = true;
-    } catch (_) {}
+      // Verificar que YouTube no haya ignorado el seek (algunos anuncios lo
+      // bloquean). Si no se movió, se marca como no saltables y se deja que
+      // `restartVideoIfStuck` reinicie la reproducción.
+      if (target - before > 1) {
+        setTimeout(() => {
+          if (!adActive || adSeekBlocked) return;
+          const now = video.currentTime;
+          if (now < target - 2) {
+            adSeekBlocked = true;
+            adSeekDone = false;
+            adSkipDone = false;
+            log("ad seek blocked", now.toFixed(1), "target", target.toFixed(1));
+          }
+        }, 350);
+      }
+    } catch (_) {
+      adSeekBlocked = true;
+    }
   }
 
   function handleAd(player, video) {
@@ -473,6 +580,9 @@
     if (!adActive) {
       adActive = true;
       adSeekDone = false;
+      adSeekBlocked = false;
+      adSkipDone = false;
+      adStartedAt = performance.now();
       adDuration = duration;
       savedMuted = video.muted;
       savedRate = video.playbackRate;
@@ -493,6 +603,9 @@
       // Otro bloque publicitario (o la duración del actual acaba de cargar):
       // se permite un nuevo avance.
       adSeekDone = false;
+      adSkipDone = false;
+      adSeekBlocked = false;
+      adStartedAt = performance.now();
       adDuration = duration;
     }
 
@@ -501,9 +614,16 @@
       try { video.playbackRate = 16; stats.rateSet++; } catch (_) {}
     }
 
-    if (clickFirst(SKIP_SELECTORS)) stats.skipClicks++;
+    if (clickFirst(SKIP_SELECTORS)) {
+      stats.skipClicks++;
+      adSkipDone = true;
+    }
     clickFirst(CLOSE_SELECTORS);
     seekAdToEnd(video);
+    if (adSeekDone) adSkipDone = true;
+
+    // Si el anuncio sigue ahí pese a todo, reiniciar el vídeo.
+    restartVideoIfStuck(player);
 
     try { video.play(); } catch (_) {}
   }
@@ -518,6 +638,22 @@
     if (adSignal(player) && !isMainVideo(video)) {
       const duration = video.duration;
       const hasSkip = !!player.querySelector(".ytp-ad-skip-button, .ytp-skip-ad-button");
+      // Transición pre-roll -> vídeo principal: YouTube puede dejar la clase
+      // "ad-showing" un instante. Si el medio ya dura bastante más que el
+      // anuncio, es contenido: se cierra el modo anuncio y se fija la duración
+      // principal para que el siguiente tick no lo confunda ni le haga un seek.
+      if (
+        adActive &&
+        !Number.isFinite(mainDuration) &&
+        Number.isFinite(adDuration) &&
+        Number.isFinite(duration) &&
+        duration > adDuration + 2 &&
+        !hasSkip
+      ) {
+        mainDuration = duration;
+        endAd(video);
+        return;
+      }
       // Una clase obsoleta puede quedarse pegada al vídeo principal. Los
       // anuncios de YouTube duran minutos como mucho: si el elemento es muy
       // largo y no hay botón de saltar, es contenido, no publicidad.
@@ -641,7 +777,12 @@
     mainDuration = NaN;
     adActive = false;
     adSeekDone = false;
+    adSeekBlocked = false;
+    adSkipDone = false;
+    adStartedAt = 0;
     adDuration = NaN;
+    adRestartCount = 0;
+    lastAdRestartAt = 0;
     wasShowingAd = false;
     savedMuted = null;
     savedRate = null;
