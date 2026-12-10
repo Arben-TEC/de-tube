@@ -3,6 +3,8 @@ use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 const ADBLOCK_SCRIPT: &str = include_str!("../../src/adblock.js");
+#[cfg(desktop)]
+const DESKTOP_SCRIPT: &str = include_str!("../../src/desktop.js");
 #[cfg(mobile)]
 const MOBILE_SCRIPT: &str = include_str!("../../src/mobile.js");
 #[cfg(mobile)]
@@ -30,12 +32,12 @@ fn open_external(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[cfg(desktop)]
-fn show_cover(app: &tauri::AppHandle) {
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
+/// Dominios de apoyo aceptados (botón del café y comando `open_support`).
+const SUPPORT_HOSTS: &[&str] = &["paypal.me", "www.paypal.me", "paypal.com", "www.paypal.com"];
+
+fn is_support_url(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    SUPPORT_HOSTS.iter().any(|allowed| host == *allowed)
 }
 
 /// En móvil Tauri solo admite un WebView, así que se crea aquí con el script
@@ -61,9 +63,7 @@ fn build_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 #[tauri::command]
 fn open_support(app: tauri::AppHandle, url: String) -> Result<(), String> {
     let parsed: tauri::Url = url.parse().map_err(|e| format!("URL inválida: {e}"))?;
-    let host = parsed.host_str().unwrap_or_default();
-    const ALLOWED: &[&str] = &["paypal.me", "www.paypal.me", "paypal.com", "www.paypal.com"];
-    if !ALLOWED.iter().any(|allowed| host == *allowed) {
+    if !is_support_url(&parsed) {
         return Err("Enlace no permitido".into());
     }
     #[cfg(mobile)]
@@ -104,17 +104,7 @@ fn open_youtube_desktop(app: tauri::AppHandle) -> Result<(), String> {
         let _ = existing.set_focus();
         return Ok(());
     }
-
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.hide();
-    }
-
-    let error_app = app.clone();
-    let result = build_youtube_window(app);
-    if result.is_err() {
-        show_cover(&error_app);
-    }
-    result
+    build_youtube_window(app)
 }
 
 #[cfg(desktop)]
@@ -139,12 +129,19 @@ fn build_youtube_window(app: tauri::AppHandle) -> Result<(), String> {
         .focused(true)
         .maximized(true)
         .initialization_script(ADBLOCK_SCRIPT)
+        .initialization_script(DESKTOP_SCRIPT)
         // UA de Chrome para que Google no detecte el WebView integrado.
         .user_agent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
              (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
         )
         .on_navigation(|url| {
+            // El botón del café (o cualquier enlace a PayPal) se abre en el
+            // navegador del sistema, nunca dentro del WebView.
+            if is_support_url(url) {
+                open_external(url.as_str());
+                return false;
+            }
             // Toda la navegación web se mantiene DENTRO del WebView. El filtro
             // anterior enviaba al navegador del sistema dominios no listados
             // (p. ej. accounts.google.es) y el login se quedaba cargando aquí.
@@ -152,7 +149,14 @@ fn build_youtube_window(app: tauri::AppHandle) -> Result<(), String> {
         })
         // Las ventanas que abre YouTube/Google con window.open (login, sign in)
         // deben ser ventanas del WebView, nunca del navegador del sistema.
-        .on_new_window(|_url, _features| NewWindowResponse::Allow);
+        .on_new_window(|url, _features| {
+            if is_support_url(&url) {
+                open_external(url.as_str());
+                NewWindowResponse::Deny
+            } else {
+                NewWindowResponse::Allow
+            }
+        });
 
     // Reproducción en segundo plano y sin throttling al minimizar.
     #[cfg(windows)]
@@ -188,23 +192,24 @@ pub fn run() {
 
     builder
         .setup(|app| {
-            // En escritorio la ventana "main" la crea Tauri desde tauri.conf.json.
+            // Escritorio: sin portada, se abre YouTube directamente.
+            #[cfg(desktop)]
+            build_youtube_window(app.handle().clone())
+                .map_err(|e| Box::<dyn std::error::Error>::from(std::io::Error::other(e)))?;
+            // En móvil Tauri solo admite un WebView y se crea aquí.
             #[cfg(mobile)]
             build_main_window(app.handle())?;
-            #[cfg(desktop)]
-            let _ = app;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![open_youtube, open_support])
         .on_window_event(|window, event| {
-            // Volver a la portada únicamente cuando el usuario cierra la
-            // ventana de YouTube. Los cambios de tamaño/pantalla completa no
-            // tocan la portada.
+            // Al cerrar la ventana de YouTube se cierra la aplicación (ya no
+            // hay portada a la que volver).
             #[cfg(desktop)]
             if window.label() == "youtube"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {
-                show_cover(&window.app_handle().clone());
+                window.app_handle().exit(0);
             }
             #[cfg(mobile)]
             let _ = (window, event);
