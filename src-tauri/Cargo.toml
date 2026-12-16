@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "detube"
 version = "0.1.2"
 description = "De-Tube: YouTube sin anuncios con tu cuenta. | Ad-free YouTube with your own account."
@@ -20,7 +20,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-opener = "2"
@@ -31,3 +31,4 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
